@@ -124,21 +124,52 @@ class AiViewModel(app: Application) : AndroidViewModel(app) {
         loaded = null
     }
 
-    fun send(question: String, quote: String) = viewModelScope.launch {
-        val current = engine ?: return@launch
-        if (busy) return@launch
+    var rev by mutableStateOf(0); private set
+    var testMsg by mutableStateOf(""); private set
+    var testModels by mutableStateOf(emptyList<String>()); private set
+    private val app get() = getApplication<Application>()
+
+    fun enabled(p: Provider) = rev >= 0 && prefs.getBoolean("${p.id}_on", false) && Secrets.get(app, p.id) != null
+    fun hasKey(p: Provider) = rev >= 0 && Secrets.get(app, p.id) != null
+    fun model(p: Provider) = rev.let { prefs.getString("${p.id}_model", p.defaultModel).orEmpty() }
+    fun setModel(p: Provider, m: String) { prefs.edit().putString("${p.id}_model", m.trim()).apply(); rev++ }
+    fun setEnabled(p: Provider, on: Boolean) { prefs.edit().putBoolean("${p.id}_on", on).apply(); rev++ }
+    fun saveKey(p: Provider, key: String) { Secrets.put(app, p.id, key.trim()); rev++ }
+    fun deleteKey(p: Provider) { Secrets.remove(app, p.id); setEnabled(p, false) }
+
+    fun test(p: Provider) = viewModelScope.launch {
+        val key = Secrets.get(app, p.id) ?: return@launch
+        testMsg = "${p.label}: جارٍ الاختبار…"
+        testModels = emptyList()
+        try {
+            val all = withContext(Dispatchers.IO) { Cloud.models(p, key) }
+            testMsg = "${p.label}: الاتصال ناجح. اضغط اسم نموذج لاختياره."
+            testModels = all.filter { p != Provider.OPENAI || it.startsWith("gpt") }.take(12)
+        } catch (e: CloudException) {
+            testMsg = "${p.label}: ${e.message}"
+        }
+    }
+
+    fun send(question: String, quote: String, provider: String) = viewModelScope.launch {
+        val cloud = Provider.entries.find { it.id == provider }
+        if (busy || (cloud == null && engine == null)) return@launch
         busy = true
         notice = ""
         val prompt = if (quote.isEmpty()) question
         else "أجب بالعربية اعتماداً على المقتبس، واذكر مصدره.\n$quote\n\nالسؤال: $question"
         try {
-            chat.add(Msg(fromUser = true, text = if (quote.isEmpty()) question else "$question\n\n$quote"))
-            withContext(Dispatchers.IO) {
-                current.createConversation().use { c -> c.sendMessageAsync(prompt).collect { partial += it.toString() } }
+            chat.add(Msg(fromUser = true, text = if (quote.isEmpty()) question else "$question\n\n$quote", provider = provider))
+            val reply = withContext(Dispatchers.IO) {
+                if (cloud != null) Cloud.ask(cloud, Secrets.get(app, cloud.id).orEmpty(), model(cloud), prompt)
+                else {
+                    engine!!.createConversation().use { c -> c.sendMessageAsync(prompt).collect { partial += it.toString() } }
+                    partial
+                }
             }
-            chat.add(Msg(fromUser = false, text = partial.replace(Regex("(?s)<think>.*?</think>"), "").trim()))
+            chat.add(Msg(fromUser = false, text = reply.replace(Regex("(?s)<think>.*?</think>"), "").trim(), provider = provider))
         } catch (e: Exception) {
-            notice = "تعذر توليد الرد: ${e.message}"
+            notice = "تعذر الرد: ${e.message}" +
+                if (cloud != null && MODELS.any { installed(it) }) ". يمكنك اختيار «محلي» من الأعلى (لن أحوّل تلقائياً)." else ""
         } finally {
             partial = ""
             busy = false

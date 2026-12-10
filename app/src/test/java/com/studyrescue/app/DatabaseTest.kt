@@ -52,7 +52,7 @@ class DatabaseTest {
             it.version = 1
         }
         val db = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
         assertEquals("old", db.courseDao().observeAll().first().single().name)
         db.close()
     }
