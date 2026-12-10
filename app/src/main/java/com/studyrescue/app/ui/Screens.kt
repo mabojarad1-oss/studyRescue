@@ -87,7 +87,7 @@ fun StudyRescueApp(vm: CoursesViewModel = viewModel()) {
                     }
                 Section.FILES -> FilesScreen(courses)
                 Section.SCHEDULE -> PlanScreen(courses)
-                Section.CHATS -> Message("المساعد الذكي والمحادثات سيُضافان في مرحلة لاحقة.")
+                Section.CHATS -> AiScreen()
             }
         }
     }

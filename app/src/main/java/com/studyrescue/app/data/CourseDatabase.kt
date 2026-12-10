@@ -22,11 +22,12 @@ interface CourseDao {
     @Delete suspend fun delete(course: Course)
 }
 
-@Database(entities = [Course::class, StudyFile::class, Page::class, Chapter::class, Exam::class, Task::class, Missed::class], version = 3, exportSchema = false)
+@Database(entities = [Course::class, StudyFile::class, Page::class, Chapter::class, Exam::class, Task::class, Missed::class, Msg::class], version = 4, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun courseDao(): CourseDao
     abstract fun fileDao(): FileDao
     abstract fun planDao(): PlanDao
+    abstract fun chatDao(): ChatDao
 
     companion object {
         @Volatile private var instance: AppDatabase? = null
@@ -34,7 +35,7 @@ abstract class AppDatabase : RoomDatabase() {
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext, AppDatabase::class.java, "study_rescue.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
         }
     }
 }
